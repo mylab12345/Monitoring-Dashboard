@@ -2,63 +2,64 @@
 #
 # Privileged operations granted to the Monitoring service account.
 #
-# FULL-ACCESS PROFILE (operator-selected, 2026-10)
+# LEAST-PRIVILEGE PROFILE (active default)
 # ==================================================================
-# The service runs as the non-login system user "monitoring". This fragment
-# grants that account UNRESTRICTED passwordless root:
+# The service runs as the non-login system user "monitoring". By default
+# this fragment grants that account passwordless sudo for ONLY the 19
+# whitelisted helper scripts below:
 #
-#   - it may run any command, as any user/group, without a password
-#   - it can create, modify and delete any resource on the host: services,
-#     packages, files, VMs, kernel state — nothing is restricted at the
-#     sudo layer
+#   - each helper validates its own arguments and never invokes a shell
+#     (argv-only execution, no shell=True anywhere in the app)
+#   - the account cannot run arbitrary commands via sudo: sudo itself
+#     rejects anything that is not one of these exact paths
 #
-# This profile is intended for trusted, single-operator machines (lab /
-# personal hosts). Read-only system information (journalctl, virsh list,
-# ss, df, /proc, /sys, /var/log) still goes through supplementary group
-# access (systemd-journal/adm/libvirt/docker) and does not need sudo.
+# Code execution as the "monitoring" user is therefore NOT unrestricted
+# root. The helpers are still powerful (services, packages, VMs, process
+# signals, kernel tuning), so keep the dashboard bound to 127.0.0.1, or
+# token-protected on a LAN you fully trust. See SECURITY.md before
+# exposing it further.
 #
-# RISK (accept deliberately): with NOPASSWD: ALL, ANY code execution as the
-# "monitoring" user — a compromised dashboard, a stolen API token, an
-# injected request — is equivalent to full root on the host. Keep the
-# dashboard bound to 127.0.0.1, or token-protected on a LAN you fully
-# trust. See SECURITY.md before exposing it further.
-#
-# The application itself still routes its own operations through the
-# validated helper scripts in /usr/local/lib/monitoring/ (argv-only,
-# argument-validating, never a shell) — that is an application-level
-# convention which keeps input validation and the UI's permission
-# reporting intact; it is no longer a sudo-layer restriction.
+# Read-only system information (journalctl, virsh list, ss, df, /proc,
+# /sys, /var/log) does not need sudo at all: it goes through
+# supplementary group access (systemd-journal/adm/libvirt/docker/kvm).
 #
 # Validate after installing/changing:
 #   visudo -cf /etc/sudoers.d/monitoring
 #
 # ==================================================================
-# LEAST-PRIVILEGE PROFILE (previous default)
+# FULL-ACCESS PROFILE (commented opt-in, NOT active)
 # ==================================================================
-# To restore the original model — only the whitelisted helper scripts
-# below, each validating its own arguments and never invoking a shell —
-# comment out the full-access line above and uncomment this block, then
-# run: sudo visudo -cf /etc/sudoers.d/monitoring && sudo systemctl
-# restart monitoring
+# For trusted, single-operator machines (lab / personal hosts) only, the
+# previous unrestricted profile is preserved below as a single commented
+# line. To opt in deliberately: comment out the 19 whitelist lines,
+# uncomment the full-access line, then run:
+#   sudo visudo -cf /etc/sudoers.d/monitoring && sudo systemctl restart monitoring
 #
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-systemctl
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-self-repair
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-package
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-maintain
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-perf
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-self-update
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-journal-vacuum
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-clean-old-logs
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-vm
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-vm-config
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-qemu
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-kill
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-zombie-clean
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-privilege-check
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-nice
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-smart
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-sysctl
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-rc
-# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-snap
+# RISK (accept deliberately): with NOPASSWD: ALL, ANY code execution as
+# the "monitoring" user — a compromised dashboard, a stolen API token,
+# an injected request — is equivalent to full root on the host: it can
+# create, modify and delete any resource on the host (services,
+# packages, files, VMs, kernel state), with nothing restricted at the
+# sudo layer.
 
-monitoring ALL=(ALL:ALL) NOPASSWD: ALL
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-systemctl
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-self-repair
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-package
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-maintain
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-perf
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-self-update
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-journal-vacuum
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-clean-old-logs
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-vm
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-vm-config
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-qemu
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-kill
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-zombie-clean
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-privilege-check
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-nice
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-smart
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-sysctl
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-rc
+monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-snap
+
+# monitoring ALL=(ALL:ALL) NOPASSWD: ALL

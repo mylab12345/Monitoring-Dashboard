@@ -3,8 +3,8 @@
 #  Monitoring — security migration self-test
 #  Validates that the app no longer runs as root, uses argv-only subprocesses,
 #  installs a non-login service account, and that the sudoers fragment matches
-#  the operator-selected privilege profile (full access: NOPASSWD: ALL, with
-#  the least-privilege helper whitelist preserved as a commented fallback;
+#  the operator-selected privilege profile (least-privilege helper whitelist
+#  by default, with the full-access grant preserved as a commented opt-in;
 #  validated with visudo). Run as a normal user; root-only checks are reported
 #  as SKIP without failing.
 # ============================================================================
@@ -52,26 +52,31 @@ else
   bad "systemd unit is not configured for User=monitoring"
 fi
 
-# 4. sudoers fragment: full-access grant (operator-selected profile)
-#    — exactly one active rule: unrestricted passwordless sudo for the
-#    service account, with the previous least-privilege whitelist preserved
-#    as a commented fallback so reverting is copy/paste.
+# 4. sudoers fragment: least-privilege helper whitelist (default profile)
+#    — exactly 19 active rules, one absolute-path NOPASSWD grant per
+#    privileged helper, with the full-access grant preserved as a single
+#    commented opt-in line so opting in is copy/paste.
+ACTIVE_RULES=$(grep -cE '^monitoring[[:space:]]' "$ROOT/sudoers/monitoring" || true)
+if [ "${ACTIVE_RULES:-0}" -eq 19 ]; then
+  ok "sudoers fragment has exactly 19 active helper grants"
+else
+  bad "sudoers fragment must have exactly 19 active helper grants (found ${ACTIVE_RULES:-0})"
+fi
+if grep -Eq '^monitoring[[:space:]]+ALL=\(root\)[[:space:]]+NOPASSWD:[[:space:]]+/usr/local/lib/monitoring/monitoring-systemctl[[:space:]]*$' "$ROOT/sudoers/monitoring" \
+   && grep -Eq '^monitoring[[:space:]]+ALL=\(root\)[[:space:]]+NOPASSWD:[[:space:]]+/usr/local/lib/monitoring/monitoring-snap[[:space:]]*$' "$ROOT/sudoers/monitoring"; then
+  ok "least-privilege helper whitelist is active"
+else
+  bad "least-privilege helper whitelist missing from sudoers/monitoring"
+fi
 if grep -Eq '^monitoring[[:space:]]+ALL=\(ALL:ALL\)[[:space:]]+NOPASSWD:[[:space:]]+ALL[[:space:]]*$' "$ROOT/sudoers/monitoring"; then
-  ok "sudoers grants the service account full passwordless sudo (NOPASSWD: ALL)"
+  bad "sudoers fragment must not grant unrestricted NOPASSWD: ALL by default"
 else
-  bad "sudoers fragment lacks the full-access grant 'monitoring ALL=(ALL:ALL) NOPASSWD: ALL'"
+  ok "no active unrestricted NOPASSWD: ALL grant"
 fi
-ACTIVE_RULES=$(grep -cE '^[^#[:space:]]' "$ROOT/sudoers/monitoring" || true)
-if [ "${ACTIVE_RULES:-0}" -eq 1 ]; then
-  ok "sudoers fragment has exactly one active rule"
+if grep -q '^# monitoring ALL=(ALL:ALL) NOPASSWD: ALL' "$ROOT/sudoers/monitoring"; then
+  ok "full-access grant is preserved as a commented opt-in"
 else
-  bad "sudoers fragment must have exactly 1 active rule (found ${ACTIVE_RULES:-0})"
-fi
-if grep -q '^# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-systemctl' "$ROOT/sudoers/monitoring" \
-   && grep -q '^# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/monitoring-snap' "$ROOT/sudoers/monitoring"; then
-  ok "least-privilege fallback whitelist is preserved (commented)"
-else
-  bad "least-privilege fallback block missing from sudoers/monitoring"
+  bad "commented full-access opt-in missing from sudoers/monitoring"
 fi
 
 # 5. visudo validation (skip if visudo unavailable)

@@ -2,10 +2,10 @@
 
 All subprocesses are argv lists (never shell strings). Privileged
 operations go through the helper scripts under PRIVILEGE_DIR, which the
-full-access sudoers profile (/etc/sudoers.d/monitoring grants the
-"monitoring" account NOPASSWD: ALL) permits. The helper routing is an
-application-level convention for input validation and permission
-reporting, not a sudo-layer restriction.
+sudoers least-privilege whitelist permits by default (the full-access
+profile, if an operator enables it, permits them too). The helper
+routing is an application-level convention for input validation and
+permission reporting, reinforced at the sudo layer by default.
 """
 import os
 import re

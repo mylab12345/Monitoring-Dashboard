@@ -8,7 +8,7 @@ Works on **any Linux flavour** — Linux Mint, Ubuntu, Debian, Fedora, RHEL/Rock
 
 ## 🚀 Install (global one-liner)
 
-The installer **detects your OS**, **downloads & installs all required dependencies** (python3, venv/pip, flask, psutil, libvirt/qemu tooling), **creates a dedicated non-login system account `monitoring`**, grants it **full passwordless sudo** in `/etc/sudoers.d/monitoring` (validated with `visudo`; a commented least-privilege helper whitelist is included for reverting — see [SECURITY.md](SECURITY.md)), **installs the app** to `/opt/monitoring`, registers it as a **system service running as `monitoring`**, installs the **desktop app** (menu shortcut + autostart) and adds a **`monitoring` CLI**:
+The installer **detects your OS**, **downloads & installs all required dependencies** (python3, venv/pip, flask, psutil, libvirt/qemu tooling), **creates a dedicated non-login system account `monitoring`**, grants it **least-privilege passwordless sudo** in `/etc/sudoers.d/monitoring` (validated with `visudo`; only the 19 validated helper scripts may run via sudo, with the full-access grant included as a commented opt-in — see [SECURITY.md](SECURITY.md)), **installs the app** to `/opt/monitoring`, registers it as a **system service running as `monitoring`**, installs the **desktop app** (menu shortcut + autostart) and adds a **`monitoring` CLI**:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/mylab12345/Monitoring-Dashboard/main/install.sh | sudo bash
@@ -38,12 +38,14 @@ shell with a GUI:
   `sudo bash install.sh --bind 0.0.0.0 --token <strong-password>` so the dashboard is protected. The installer only opens the firewall port when you bind to
   a non-loopback address **and** a token is set, and warns loudly if you try to expose without a token.
 - **Privilege model:** the service runs as a dedicated non-login `monitoring`
-  account which holds **unrestricted passwordless sudo** (`NOPASSWD: ALL` — an
-  operator-selected full-access profile, intended for trusted single-operator
-  machines). The app's own operations (systemd, packages, journal vacuum, kill,
-  libvirt/qemu) still go through its argument-validating helper commands —
-  argv-only, never a shell — and the previous least-privilege whitelist is
-  preserved as a commented fallback in `sudoers/monitoring`.
+  account with **least-privilege passwordless sudo** by default:
+  `/etc/sudoers.d/monitoring` allows only the 19 argument-validating helper
+  commands (argv-only, never a shell) — systemd, packages, journal vacuum,
+  kill, libvirt/qemu — so the account cannot run arbitrary commands via
+  sudo. Read-only data comes from supplementary groups instead. The
+  unrestricted full-access grant (`NOPASSWD: ALL`, for trusted
+  single-operator machines) is preserved as a commented opt-in in
+  `sudoers/monitoring`.
 - **API calls with curl:** `curl -H "Authorization: Bearer $TOKEN" http://localhost:8050/api/status`
 
 ## 🖥️ Standalone Desktop App
@@ -217,7 +219,7 @@ import, an undefined helper) aborted **everything** — this actually shipped on
 ## 🔐 Notes
 
 - The service runs as the dedicated **non-login system account `monitoring`**, never as root. It binds `127.0.0.1:8050` by default (localhost only), so only expose it to networks you trust with `--bind 0.0.0.0 --token`. There is **no login by design**: this is a single-user, standalone console — keep it on localhost or a trusted LAN.
-- Elevated operations: the service account holds **full passwordless sudo** (`monitoring ALL=(ALL:ALL) NOPASSWD: ALL` in `/etc/sudoers.d/monitoring`) — it can create, modify and delete any resource on the host. The application itself still calls its helper scripts under `/usr/local/lib/monitoring` (which validate every argument and never use a shell), and `monitoring check-privileges` / `GET /api/privileges` report the active profile. A least-privilege whitelist (helper-specific grants only) is preserved as a commented block in `sudoers/monitoring` if you want to tighten a multi-user or exposed deployment.
+- Elevated operations: by default the service account holds **least-privilege passwordless sudo** — `/etc/sudoers.d/monitoring` allows only the 19 validated helper scripts under `/usr/local/lib/monitoring` (each validates every argument and never uses a shell), and `monitoring check-privileges` / `GET /api/privileges` report the active profile. The unrestricted full-access grant (`monitoring ALL=(ALL:ALL) NOPASSWD: ALL`) is preserved as a commented opt-in in `sudoers/monitoring` for trusted single-operator machines.
 - Read-only information (journals, logs, libvirt list/detail, `ss`, `df`, `/proc`/`/sys`) is obtained through group access (`systemd-journal`, `adm`, `libvirt`, `docker`, `kvm`) instead of root. The installer adds those groups only when they exist on the host.
 - Package upgrades are the exception that needs controlled system writes. The service keeps `ProtectSystem=full`, but explicitly grants the root-only package helper `ReadWritePaths=/usr /etc -/boot -/efi` (the `-` lets the unit start on hosts without `/boot` or `/efi`); `/var` remains writable for package databases and caches. This is a mount-namespace rule, **not** a request to chmod `/usr` or make the `monitoring` account root.
 - If the running service still has an older read-only namespace, the package, kernel-repair, performance and self-update helpers no longer fail: they run the same validated command as a transient `systemd-run` unit in the host namespace (outside the service cgroup, so a dashboard restart cannot interrupt dpkg). Exit 78 is only reported when that is impossible (no systemd) or when the host filesystem itself is read-only.
