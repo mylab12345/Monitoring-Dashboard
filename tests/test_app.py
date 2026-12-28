@@ -672,33 +672,45 @@ class HelperValidation(unittest.TestCase):
 
 
 class SudoersCoverage(unittest.TestCase):
-    """The sudoers fragment grants the monitoring account FULL passwordless
-    sudo (operator-selected profile), and the previous least-privilege
-    whitelist is preserved as a commented fallback so reverting is
-    copy/paste. The dashboard still routes its own operations through the
-    validated helpers in monitor/commands.PRIVILEGED_HELPERS — that is an
-    application-level convention, pinned separately below so the three
-    lists (allowlist, helpers, privilege report) cannot drift apart.
+    """The sudoers fragment grants the monitoring account only the
+    least-privilege helper whitelist by default (operator-selected
+    profile); the unrestricted full-access grant is preserved as a
+    commented opt-in. The dashboard still routes its own operations
+    through the validated helpers in monitor/commands.PRIVILEGED_HELPERS
+    — reinforced at the sudo layer by the whitelist — pinned separately
+    below so the three lists (allowlist, helpers, privilege report)
+    cannot drift apart.
     """
 
-    def test_sudoers_grants_full_access_only(self):
+    def test_sudoers_grants_least_privilege_whitelist_only(self):
+        from monitor.commands import PRIVILEGED_HELPERS
         with open(os.path.join(REPO, "sudoers", "monitoring")) as fh:
             lines = [l.strip() for l in fh if l.strip() and not l.strip().startswith("#")]
+        expected = [f"monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/{helper}"
+                    for helper in PRIVILEGED_HELPERS]
+        # PRIVILEGED_HELPERS order is not guaranteed (set-derived), so
+        # compare as sets and separately pin count/no-duplicates.
         self.assertEqual(
-            lines,
-            ["monitoring ALL=(ALL:ALL) NOPASSWD: ALL"],
-            "sudoers/monitoring must contain exactly one active rule: the "
-            "full-access grant 'monitoring ALL=(ALL:ALL) NOPASSWD: ALL'")
+            sorted(lines),
+            sorted(expected),
+            "sudoers/monitoring must contain exactly the least-privilege "
+            "helper whitelist as its active rules (no NOPASSWD: ALL)")
+        self.assertEqual(len(lines), len(set(lines)),
+                         "sudoers/monitoring has duplicate active rules")
 
-    def test_least_privilege_fallback_is_complete(self):
+    def test_least_privilege_whitelist_is_complete(self):
         from monitor.commands import PRIVILEGED_HELPERS
         with open(os.path.join(REPO, "sudoers", "monitoring")) as fh:
             text = fh.read()
         for helper in PRIVILEGED_HELPERS:
             self.assertIn(
-                f"# monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/{helper}",
+                f"monitoring ALL=(root) NOPASSWD: /usr/local/lib/monitoring/{helper}",
                 text,
-                f"least-privilege fallback is missing a commented grant for {helper}")
+                f"sudoers/monitoring is missing a grant for {helper}")
+        self.assertIn(
+            "# monitoring ALL=(ALL:ALL) NOPASSWD: ALL",
+            text,
+            "full-access grant must be preserved as a commented opt-in")
 
     def test_privilege_check_helper_lists_all_helpers(self):
         import importlib.machinery

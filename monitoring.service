@@ -45,15 +45,14 @@ ReadWritePaths=/usr /etc -/boot -/efi
 ProtectHome=read-only
 PrivateTmp=true
 # Supplementary groups are granted via usermod during install, not here.
-# SUDO PROFILE (operator-selected): the service account holds UNRESTRICTED
-# passwordless sudo — /etc/sudoers.d/monitoring grants it
-# `monitoring ALL=(ALL:ALL) NOPASSWD: ALL` — so it can create, modify and
-# delete any resource on the host. The application still routes its own
-# operations through the validated helper commands installed in
-# /usr/local/lib/monitoring (application-level input validation, not a
-# sudo-layer restriction). The sandbox flags above still apply to this
-# unit's mount namespace regardless of sudo, which is why ReadWritePaths
-# above remains necessary for package operations started from the service.
+# SUDO PROFILE (least-privilege default): /etc/sudoers.d/monitoring allows
+# the service account passwordless sudo ONLY for the validated helper
+# commands installed in /usr/local/lib/monitoring, so it cannot run
+# arbitrary commands via sudo (the unrestricted full-access grant is
+# preserved there as a commented opt-in). The sandbox flags above still
+# apply to this unit's mount namespace regardless of sudo, which is why
+# ReadWritePaths above remains necessary for package operations started
+# from the service.
 
 [Install]
 WantedBy=multi-user.target
